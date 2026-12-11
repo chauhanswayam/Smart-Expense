@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SmartExpense | Expense Management System</title>
+<style>
+  :root { --bg:#f4f5fb; --card:#fff; --text:#1d2033; --mute:#6b7085; --line:#e6e8f2; --main:#5b5bd6; }
+  body.dark { --bg:#12131c; --card:#1c1e2b; --text:#eceefa; --mute:#9a9fb8; --line:#2e3144; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,Segoe UI,Arial,sans-serif; background:var(--bg); color:var(--text); }
+  header { background:linear-gradient(120deg,#5b5bd6,#8b5cf6); color:#fff; padding:20px 16px 56px; }
+  .wrap { max-width:1040px; margin:auto; }
+  .top { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+  h1 { font-size:22px; margin:0; }
+  main.wrap { padding:0 14px 30px; margin-top:-40px; position:relative; }
+  .grid { display:grid; gap:14px; margin-bottom:14px; }
+  .stats { grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); }
+  .two { grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr)); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; box-shadow:0 4px 14px #0000000d; min-width:0; }
+  .card h2 { font-size:15px; margin:0 0 12px; }
+  .label { color:var(--mute); font-size:12px; }
+  .value { font-size:22px; font-weight:700; margin-top:4px; }
+  input,select,button { font:inherit; font-size:14px; padding:9px 11px; border-radius:9px; border:1px solid var(--line); background:var(--card); color:var(--text); }
+  button { cursor:pointer; }
+  .primary { background:var(--main); border-color:var(--main); color:#fff; }
+  header button { background:#ffffff26; border-color:#ffffff40; color:#fff; }
+  .fields { display:grid; gap:8px; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .fields > * { min-width:0; width:100%; }
+  .fields .full { grid-column:1/-1; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  .row > input { flex:1; min-width:120px; }
+  .track { height:9px; background:var(--line); border-radius:9px; overflow:hidden; margin:10px 0; }
+  .fill { height:100%; border-radius:9px; transition:width .3s; }
+  .donut { width:150px; height:150px; border-radius:50%; margin:auto; -webkit-mask:radial-gradient(circle,#0000 52%,#000 53%); mask:radial-gradient(circle,#0000 52%,#000 53%); }
+  .legend div { display:flex; justify-content:space-between; font-size:13px; padding:4px 0; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; }
+  .months { display:flex; align-items:flex-end; gap:10px; height:170px; }
+  .months > div { flex:1; min-width:0; text-align:center; font-size:11px; color:var(--mute); display:flex; flex-direction:column; justify-content:flex-end; height:100%; }
+  .months i { display:block; background:var(--main); border-radius:6px 6px 0 0; margin:4px 0; }
+  .scroll { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th,td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { color:var(--mute); font-size:12px; }
+  td button { padding:5px 9px; font-size:12px; }
+  .empty { text-align:center; color:var(--mute); padding:24px; }
+  .ok { color:#16a34a; } .warn { color:#d97706; } .err { color:#dc2626; }
+  #toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:#1d2033; color:#fff; padding:10px 16px; border-radius:10px; display:flex; gap:12px; align-items:center; white-space:nowrap; }
+  #toast[hidden] { display:none; }
+  #toast button { background:none; border:0; color:#a5b4fc; padding:0; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <h1>💰 SmartExpense</h1>
+    <div class="row">
+      <input type="month" id="month">
+      <button id="theme">🌙 Theme</button>
+      <button id="export">⬇ Export CSV</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="grid stats">
+    <div class="card"><div class="label">Total spent</div><div class="value" id="sSpent"></div></div>
+    <div class="card"><div class="label">Remaining budget</div><div class="value" id="sLeft"></div></div>
+    <div class="card"><div class="label">Transactions</div><div class="value" id="sCount"></div></div>
+    <div class="card"><div class="label">Top category</div><div class="value" id="sTop"></div></div>
+  </div>
+
+  <div class="grid two">
+    <div class="card">
+      <h2>Monthly budget</h2>
+      <form id="budgetForm" class="row">
+        <input id="budget" type="number" min="1" step="0.01" placeholder="Enter budget" required>
+        <button class="primary">Save</button>
+      </form>
+      <div class="track"><div class="fill" id="fill"></div></div>
+      <div id="alert"></div>
+      <p class="label" id="tip"></p>
+    </div>
+    <div class="card">
+      <h2 id="formTitle">Add expense</h2>
+      <form id="form" class="fields">
+        <input id="title" class="full" placeholder="Title (e.g. Lunch)" maxlength="100" required>
+        <select id="category"></select>
+        <select id="mode"><option>UPI</option><option>Cash</option><option>Card</option></select>
+        <input id="amount" type="number" min="0.01" step="0.01" placeholder="Amount" required>
+        <input id="date" type="date" required>
+        <button class="primary" id="save">Add</button>
+        <button type="button" id="clear">Clear</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="grid two">
+    <div class="card">
+      <h2>Category breakdown</h2>
+      <div class="donut" id="donut"></div>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="card">
+      <h2>Last 6 months</h2>
+      <div class="months" id="months"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Transactions</h2>
+    <div class="row" style="margin-bottom:10px">
+      <input id="search" placeholder="🔍 Search title">
+      <select id="filter"></select>
+      <select id="sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="high">Highest amount</option></select>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Date</th><th>Title</th><th>Category</th><th>Mode</th><th>Amount</th><th>Action</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+<div id="toast" hidden><span id="toastText"></span><button id="undo">Undo</button></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const CATS = { Food:'#f97316', Travel:'#0ea5e9', Shopping:'#ec4899', Bills:'#eab308', Education:'#8b5cf6', Other:'#14b8a6' };
+const money = n => '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+const today = () => new Date().toLocaleDateString('en-CA');
+const sum = list => list.reduce((s, x) => s + x.amount, 0);
+const inMonth = m => data.expenses.filter(x => x.date.startsWith(m));
+
+let data = { budget: 0, expenses: [], dark: false };
+try { data = Object.assign(data, JSON.parse(localStorage.getItem('expenseData'))); } catch (e) {}
+let editId = null, removed = null, timer;
+
+function store() { try { localStorage.setItem('expenseData', JSON.stringify(data)); } catch (e) {} }
+
+function el(tag, text = '', cls = '') {
+  const e = document.createElement(tag);
+  e.textContent = text;
+  e.className = cls;
+  return e;
+}
+
+Object.keys(CATS).forEach(c => $('category').add(new Option(c)));
+['All categories', ...Object.keys(CATS)].forEach(c => $('filter').add(new Option(c)));
+
+function resetForm() {
+  $('form').reset();
+  $('date').value = today();
+  $('save').textContent = 'Add';
+  $('formTitle').textContent = 'Add expense';
+  editId = null;
+}
+
+function render() {
+  document.body.classList.toggle('dark', data.dark);
+  const m = $('month').value || today().slice(0, 7);
+  const list = inMonth(m), spent = sum(list), b = data.budget;
+  const totals = Object.keys(CATS)
+    .map(c => [c, sum(list.filter(x => x.category === c))])
+    .filter(t => t[1]).sort((a, z) => z[1] - a[1]);
+
+  $('sSpent').textContent = money(spent);
+  $('sLeft').textContent = b ? money(b - spent) : '—';
+  $('sLeft').className = 'value ' + (b && spent > b ? 'err' : '');
+  $('sCount').textContent = list.length;
+  $('sTop').textContent = totals.length ? totals[0][0] : '—';
+
+  const used = b ? spent / b * 100 : 0;
+  const [text, cls, color] =
+    !b ? ['Set a budget to get alerts.', '', '#9ca3af'] :
+    used > 100 ? ['🚨 Budget exceeded by ' + money(spent - b), 'err', '#dc2626'] :
+    used >= 80 ? ['⚠️ ' + used.toFixed(0) + '% of budget used', 'warn', '#d97706'] :
+    ['✅ ' + used.toFixed(0) + '% of budget used', 'ok', '#16a34a'];
+  $('alert').textContent = text;
+  $('alert').className = cls;
+  $('fill').style.cssText = 'width:' + Math.min(used, 100) + '%;background:' + color;
+
+  // smart tip: safe daily spend for the rest of the current month
+  const now = new Date();
+  const daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
+  $('tip').textContent = (m === today().slice(0, 7) && b > spent)
+    ? '💡 You can spend ' + money(Math.floor((b - spent) / daysLeft)) + ' per day for the next ' + daysLeft + ' days.' : '';
+
+  let start = 0;
+  const parts = totals.map(([c, v]) => {
+    const from = start;
+    start += v / spent * 100;
+    return CATS[c] + ' ' + from + '% ' + start + '%';
+  });
+  $('donut').style.background = parts.length ? 'conic-gradient(' + parts.join(',') + ')' : 'var(--line)';
+  $('legend').replaceChildren(...totals.map(([c, v]) => {
+    const row = el('div'), name = el('span'), dot = el('span', '', 'dot');
+    dot.style.background = CATS[c];
+    name.append(dot, c);
+    row.append(name, el('b', money(v)));
+    return row;
+  }));
+  if (!totals.length) $('legend').append(el('p', 'No data for this month', 'empty'));
+
+  const [y, mo] = m.split('-').map(Number);
+  const six = [5, 4, 3, 2, 1, 0].map(i => {
+    const d = new Date(y, mo - 1 - i, 1);
+    return [d.toLocaleString('en', { month: 'short' }), sum(inMonth(d.toLocaleDateString('en-CA').slice(0, 7)))];
+  });
+  const max = Math.max(...six.map(s => s[1]), 1);
+  $('months').replaceChildren(...six.map(([name, v]) => {
+    const col = el('div'), bar = el('i');
+    bar.style.height = (v / max * 75) + '%';
+    col.append(el('span', v ? money(Math.round(v)) : ''), bar, el('span', name));
+    return col;
+  }));
+
+  const q = $('search').value.toLowerCase(), f = $('filter').selectedIndex ? $('filter').value : '';
+  const shown = list
+    .filter(x => (!f || x.category === f) && x.title.toLowerCase().includes(q))
+    .sort((a, z) => $('sort').value === 'high' ? z.amount - a.amount :
+      $('sort').value === 'old' ? a.date.localeCompare(z.date) : z.date.localeCompare(a.date));
+
+  $('rows').replaceChildren(...shown.map(x => {
+    const tr = el('tr'), edit = el('button', 'Edit'), del = el('button', 'Delete', 'err'), act = el('td');
+    edit.onclick = () => {
+      editId = x.id;
+      ['title', 'category', 'mode', 'amount', 'date'].forEach(k => $(k).value = x[k] || 'UPI');
+      $('save').textContent = 'Update';
+      $('formTitle').textContent = 'Edit expense';
+      $('title').focus();
+    };
+    del.onclick = () => {
+      removed = x;
+      data.expenses = data.expenses.filter(e => e.id !== x.id);
+      if (editId === x.id) resetForm();
+      store(); render();
+      $('toastText').textContent = 'Expense deleted';
+      $('toast').hidden = false;
+      clearTimeout(timer);
+      timer = setTimeout(() => $('toast').hidden = true, 5000);
+    };
+    act.append(edit, ' ', del);
+    tr.append(el('td', x.date), el('td', x.title), el('td', x.category), el('td', x.mode || 'UPI'), el('td', money(x.amount)), act);
+    return tr;
+  }));
+  if (!shown.length) {
+    const tr = el('tr'), td = el('td', 'No expenses found', 'empty');
+    td.colSpan = 6;
+    tr.append(td);
+    $('rows').append(tr);
+  }
+}
+
+$('form').onsubmit = e => {
+  e.preventDefault();
+  const item = { id: editId || Date.now(), title: $('title').value.trim(), category: $('category').value,
+    mode: $('mode').value, amount: Number($('amount').value), date: $('date').value };
+  if (!item.title) return;
+  data.expenses = data.expenses.filter(x => x.id !== item.id).concat(item);
+  $('month').value = item.date.slice(0, 7);
+  store(); resetForm(); render();
+};
+$('budgetForm').onsubmit = e => {
+  e.preventDefault();
+  data.budget = Number($('budget').value);
+  $('budgetForm').reset();
+  store(); render();
+};
+$('undo').onclick = () => {
+  if (removed) data.expenses.push(removed);
+  removed = null;
+  $('toast').hidden = true;
+  store(); render();
+};
+$('export').onclick = () => {
+  // quote every cell; prefix formula characters so Excel treats them as text
+  const cell = v => '"' + String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
+  const csv = [['Date', 'Title', 'Category', 'Mode', 'Amount'],
+    ...inMonth($('month').value).map(x => [x.date, x.title, x.category, x.mode || 'UPI', x.amount])]
+    .map(r => r.map(cell).join(',')).join('\n');
+  const a = el('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
+  a.download = 'expenses-' + $('month').value + '.csv';
+  a.click();
+};
+$('theme').onclick = () => { data.dark = !data.dark; store(); render(); };
+$('clear').onclick = resetForm;
+['month', 'search', 'filter', 'sort'].forEach(id => $(id).oninput = render);
+$('month').value = today().slice(0, 7);
+resetForm();
+render();
+</script>
+</body>
+</html>
